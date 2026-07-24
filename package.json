@@ -31,7 +31,7 @@
   "scripts": {
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
-    "test": "brittle-bare --coverage test.js"
+    "test": "brittle-node test.js"
   },
   "repository": {
     "type": "git",

@@ -14,6 +14,22 @@ const { Window } = require('bare-native')
 const window = new Window(400, 250)
 ```
 
+The Apple `WebView` backend exposes an opaque string-message bridge:
+
+```js
+webView.on('message', (message) => console.log(message))
+webView.postMessage('from-host')
+webView.destroy()
+```
+
+On macOS, `Window` forwards `didResize` and `willClose`. Programmatic close is
+idempotent:
+
+```js
+window.on('willClose', () => console.log('closing'))
+window.close()
+```
+
 <https://github.com/holepunchto/bare-build> is used to package your application code alongside a Bare runtime suitable for the target platform. Either install the tool globally or as a development dependency of your project:
 
 ```
