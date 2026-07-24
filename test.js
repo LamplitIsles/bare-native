@@ -6,6 +6,7 @@ class FakeWebView extends EventEmitter {
     super()
     this.destroyCalls = 0
     this.messages = []
+    this.externalURLs = []
   }
 
   loadRequest() {}
@@ -13,6 +14,10 @@ class FakeWebView extends EventEmitter {
 
   postMessage(message) {
     this.messages.push(message)
+  }
+
+  openExternal(url) {
+    this.externalURLs.push(url)
   }
 
   destroy() {
@@ -96,6 +101,16 @@ test('destroys a WebView once', (t) => {
   view.destroy()
 
   t.is(view.native.destroyCalls, 1)
+})
+
+test('opens a URL through the native WebView adapter', (t) => {
+  const view = new NativeWebView()
+
+  t.is(typeof view.openExternal, 'function')
+  if (typeof view.openExternal !== 'function') return
+
+  view.openExternal('http://forgejo.localhost:17480/')
+  t.alike(view.native.externalURLs, ['http://forgejo.localhost:17480/'])
 })
 
 test('forwards window lifecycle and closes once', (t) => {

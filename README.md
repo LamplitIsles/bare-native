@@ -19,6 +19,7 @@ The Apple `WebView` backend exposes an opaque string-message bridge:
 ```js
 webView.on('message', (message) => console.log(message))
 webView.postMessage('from-host')
+webView.openExternal('https://example.com')
 webView.destroy()
 ```
 
