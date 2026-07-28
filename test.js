@@ -26,10 +26,13 @@ class FakeWebView extends EventEmitter {
 }
 
 class FakeWindow extends EventEmitter {
-  constructor() {
+  constructor(opts = {}) {
     super()
     this.closeCalls = 0
     this.contentView = null
+    this.hidesOnClose = opts.hidesOnClose ?? false
+    this.hideCalls = 0
+    this.showCalls = 0
   }
 
   makeKeyWindow() {
@@ -47,6 +50,44 @@ class FakeWindow extends EventEmitter {
   close() {
     this.closeCalls++
     return this
+  }
+
+  hide() {
+    this.hideCalls++
+    return this
+  }
+
+  show() {
+    this.showCalls++
+    return this
+  }
+}
+
+class FakeStatusItem extends EventEmitter {
+  constructor(opts) {
+    super()
+    this.opts = opts
+    this.calls = []
+    this.destroyCalls = 0
+  }
+
+  addItem(...args) {
+    this.calls.push(['addItem', ...args])
+    return this
+  }
+
+  addSeparator() {
+    this.calls.push(['addSeparator'])
+    return this
+  }
+
+  updateItem(...args) {
+    this.calls.push(['updateItem', ...args])
+    return this
+  }
+
+  destroy() {
+    this.destroyCalls++
   }
 }
 
@@ -70,11 +111,13 @@ require.cache[appKitPath] = {
   id: appKitPath,
   filename: appKitPath,
   loaded: true,
-  exports: { Window: FakeWindow }
+  exports: { Window: FakeWindow, StatusItem: FakeStatusItem }
 }
 
 const NativeWebView = require('./lib/web-view/apple')
 const NativeWindow = require('./lib/window/darwin')
+const Tray = require('./lib/tray/darwin')
+const UnsupportedTray = require('./lib/tray/unsupported')
 
 test('forwards WebView messages in both directions', (t) => {
   const view = new NativeWebView()
@@ -145,4 +188,66 @@ test('closes a window programmatically once', (t) => {
 
   t.is(window.native.closeCalls, 1)
   t.is(willClose, 1)
+})
+
+test('builds a Darwin tray and forwards selection', (t) => {
+  const tray = new Tray({ systemImageName: 'network', accessibilityDescription: 'Kepos' })
+  let selected = null
+  tray.on('select', (id) => {
+    selected = id
+  })
+  tray.addItem('status', 'Starting', { enabled: false })
+  tray.addSeparator().addItem('quit', 'Quit')
+  tray.updateItem('status', { title: 'Online' })
+  tray.native.emit('select', 'quit')
+
+  t.is(selected, 'quit')
+  t.alike(tray.native.calls, [
+    ['addItem', 'status', 'Starting', { enabled: false }],
+    ['addSeparator'],
+    ['addItem', 'quit', 'Quit', { enabled: true }],
+    ['updateItem', 'status', { title: 'Online' }]
+  ])
+})
+
+test('validates and destroys a Darwin tray once', async (t) => {
+  const tray = new Tray({ systemImageName: 'network' })
+  tray.addItem('status', 'Starting')
+  const count = tray.native.calls.length
+  await t.exception.all(() => tray.addItem('status', 'Again'), /unique/)
+  await t.exception.all(() => tray.updateItem('missing', { title: 'x' }), /Unknown/)
+  t.is(tray.native.calls.length, count)
+  tray.destroy()
+  tray.destroy()
+  t.is(tray.native.destroyCalls, 1)
+  await t.exception.all(() => tray.addSeparator(), /Tray is destroyed/)
+})
+
+test('rejects tray construction off macOS', async (t) => {
+  await t.exception.all(() => new UnsupportedTray(), /only supported on macOS/)
+})
+
+test('forwards close-to-hide window controls', (t) => {
+  const window = new NativeWindow(420, 240, { hidesOnClose: true })
+  window.hide().show()
+  t.is(window.native.hidesOnClose, true)
+  t.is(window.native.hideCalls, 1)
+  t.is(window.native.showCalls, 1)
+})
+
+test('fails clearly when app-kit lacks StatusItem capability', async (t) => {
+  const trayPath = require.resolve('./lib/tray/darwin')
+  const appKitModule = require.cache[appKitPath]
+  const completeExports = appKitModule.exports
+  appKitModule.exports = { Window: FakeWindow }
+  delete require.cache[trayPath]
+  const MissingCapabilityTray = require('./lib/tray/darwin')
+
+  await t.exception.all(
+    () => new MissingCapabilityTray({ systemImageName: 'network' }),
+    /requires bare-app-kit with StatusItem support/
+  )
+
+  appKitModule.exports = completeExports
+  delete require.cache[trayPath]
 })

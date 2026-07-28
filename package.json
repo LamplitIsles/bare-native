@@ -15,6 +15,10 @@
       "android": "./lib/window/android.js",
       "win32": "./lib/window/win32.js"
     },
+    "#tray": {
+      "darwin": "./lib/tray/darwin.js",
+      "default": "./lib/tray/unsupported.js"
+    },
     "#web-view": {
       "darwin": "./lib/web-view/apple.js",
       "ios": "./lib/web-view/apple.js",
