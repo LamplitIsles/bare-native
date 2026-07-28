@@ -52,6 +52,11 @@ class FakeWindow extends EventEmitter {
     return this
   }
 
+  redClose() {
+    if (!this.hidesOnClose) this.emit('willClose')
+    return this
+  }
+
   hide() {
     this.hideCalls++
     return this
@@ -216,10 +221,22 @@ test('validates and destroys a Darwin tray once', async (t) => {
   const count = tray.native.calls.length
   await t.exception.all(() => tray.addItem('status', 'Again'), /unique/)
   await t.exception.all(() => tray.updateItem('missing', { title: 'x' }), /Unknown/)
+  await t.exception.all(() => tray.addItem(1, 'Bad'), /string/)
+  await t.exception.all(() => tray.addItem('bad-title', 1), /string/)
+  await t.exception.all(() => tray.addItem('bad-enabled', 'Bad', { enabled: 'yes' }), /boolean/)
+  await t.exception.all(() => tray.addItem('nul\0id', 'Bad'), /NUL/)
+  await t.exception.all(() => tray.addItem('nul-title', 'Bad\0title'), /NUL/)
+  await t.exception.all(() => tray.updateItem('status', { title: 1 }), /string/)
+  await t.exception.all(() => tray.updateItem('status', { enabled: 'yes' }), /boolean/)
+  await t.exception.all(() => tray.updateItem('status', { title: 'Bad\0title' }), /NUL/)
   t.is(tray.native.calls.length, count)
+  let lateSelections = 0
+  tray.on('select', () => lateSelections++)
   tray.destroy()
   tray.destroy()
   t.is(tray.native.destroyCalls, 1)
+  tray.native.emit('select', 'late')
+  t.is(lateSelections, 0)
   await t.exception.all(() => tray.addSeparator(), /Tray is destroyed/)
 })
 
@@ -229,25 +246,43 @@ test('rejects tray construction off macOS', async (t) => {
 
 test('forwards close-to-hide window controls', (t) => {
   const window = new NativeWindow(420, 240, { hidesOnClose: true })
+  let willClose = 0
+  window.on('willClose', () => willClose++)
+  window.native.redClose()
   window.hide().show()
   t.is(window.native.hidesOnClose, true)
+  t.is(willClose, 0)
   t.is(window.native.hideCalls, 1)
   t.is(window.native.showCalls, 1)
+  window.close()
+  window.native.emit('willClose')
+  t.is(window.native.closeCalls, 1)
+  t.is(willClose, 1)
 })
 
 test('fails clearly when app-kit lacks StatusItem capability', async (t) => {
   const trayPath = require.resolve('./lib/tray/darwin')
+  const windowPath = require.resolve('./lib/window/darwin')
+  const webViewPath = require.resolve('./lib/web-view/apple')
   const appKitModule = require.cache[appKitPath]
   const completeExports = appKitModule.exports
   appKitModule.exports = { Window: FakeWindow }
   delete require.cache[trayPath]
+  delete require.cache[windowPath]
+  delete require.cache[webViewPath]
   const MissingCapabilityTray = require('./lib/tray/darwin')
+  const FreshWindow = require('./lib/window/darwin')
+  const FreshWebView = require('./lib/web-view/apple')
 
   await t.exception.all(
     () => new MissingCapabilityTray({ systemImageName: 'network' }),
     /requires bare-app-kit with StatusItem support/
   )
+  t.ok(new FreshWindow(420, 240))
+  t.ok(new FreshWebView())
 
   appKitModule.exports = completeExports
   delete require.cache[trayPath]
+  delete require.cache[windowPath]
+  delete require.cache[webViewPath]
 })
