@@ -1,11 +1,10 @@
-const path = require('path')
 const { once } = require('bare-events')
 const { Window, WebView, Tray } = require('./')
 
 // bare-win-ui documents these private binding seams for native checks. They
 // are used here only to simulate OS events; the lifecycle itself uses the
 // bare-native adapters above.
-const binding = require(path.join(path.dirname(require.resolve('bare-win-ui')), 'binding'))
+const testing = require('bare-win-ui/testing')
 
 let window = null
 let webView = null
@@ -96,14 +95,14 @@ async function main() {
   webView.postMessage('host-ready')
   await pageAck
 
-  binding.windowTestCloseRequest(window._native._handle)
+  testing.requestWindowClose(window._native)
   check(closeEvents === 0, 'user close destroyed the window')
 
-  binding.notificationAreaTestTaskbarCreated(tray._native._handle)
-  binding.notificationAreaTestSelect(tray._native._handle, 'open')
+  testing.simulateTaskbarCreated(tray._native)
+  testing.selectNotificationItem(tray._native, 'open')
   check(selectedWindow === window, 'tray did not restore the same window')
 
-  binding.notificationAreaTestSelect(tray._native._handle, 'quit')
+  testing.selectNotificationItem(tray._native, 'quit')
 }
 
 main().catch(() => shutdown(1))
