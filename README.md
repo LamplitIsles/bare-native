@@ -61,6 +61,24 @@ Next, build your application for the target platform, telling `bare-build` to us
 bare-build --out <dir> --host <platform>-<arch> --runtime bare-native/runtime app.js
 ```
 
+## Windows native adapter check
+
+With the merged `bare-win-ui` Windows x64 prebuild available, run the complete
+Window/WebView/Tray lifecycle check from this package directory:
+
+```
+bare-build --base . --host win32-x64 --runtime ./runtime.js --out sample-build sample.js
+.\\sample-build\\bare-native\\App\\bare-native.exe
+```
+
+The check exits nonzero if HTML readiness or the two-way message bridge fails,
+user close destroys instead of hiding, the tray cannot restore the same window,
+repeated caller teardown is not safe, terminal window close is not delivered
+exactly once, or native shutdown does not complete. It uses only the private
+`bare-win-ui` test seams documented by
+that package to simulate window-close, taskbar-restart, and menu-selection OS
+events; all construction and lifecycle behavior goes through `bare-native`.
+
 ## License
 
 Apache-2.0
