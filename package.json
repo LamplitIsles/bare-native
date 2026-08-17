@@ -17,6 +17,7 @@
     },
     "#tray": {
       "darwin": "./lib/tray/darwin.js",
+      "win32": "./lib/tray/win32.js",
       "default": "./lib/tray/unsupported.js"
     },
     "#web-view": {
