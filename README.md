@@ -31,8 +31,8 @@ window.on('willClose', () => console.log('closing'))
 window.close()
 ```
 
-Windows and macOS windows can opt into close-to-hide. `Tray` uses the
-packaged application icon and accepts only a platform-neutral accessibility
+Windows and macOS windows can opt into close-to-hide. `Tray` uses each
+platform's native default application icon and accepts only a platform-neutral accessibility
 description:
 
 ```js

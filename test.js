@@ -4,24 +4,29 @@ const EventEmitter = require('bare-events')
 class FakeAppleWebView extends EventEmitter {
   constructor() {
     super()
+    this._handle = { kind: 'web-view' }
     this.destroyCalls = 0
     this.messages = []
     this.externalURLs = []
   }
 
   loadRequest(url) {
+    assertString(url, 'load URL')
     this.loadedURL = url
   }
 
   loadHTMLString(html) {
+    assertString(html, 'HTML')
     this.loadedHTML = html
   }
 
   postMessage(message) {
+    assertString(message, 'message')
     this.messages.push(message)
   }
 
   openExternal(url) {
+    assertString(url, 'external URL')
     this.externalURLs.push(url)
   }
 
@@ -71,13 +76,28 @@ class FakeAppleWindow extends EventEmitter {
 class FakeAppleStatusItem extends EventEmitter {
   constructor(opts) {
     super()
+    if (
+      Object.keys(opts).length !== 1 ||
+      !Object.prototype.hasOwnProperty.call(opts, 'accessibilityDescription')
+    ) {
+      throw new TypeError('bare-native must use the platform-neutral tray options')
+    }
+    if (typeof opts.accessibilityDescription !== 'string') {
+      throw new TypeError('accessibilityDescription must be a string')
+    }
     this.opts = opts
     this.calls = []
     this.destroyCalls = 0
   }
 
-  addItem(...args) {
-    this.calls.push(['addItem', ...args])
+  addItem(id, title, opts = {}) {
+    if (typeof id !== 'string' || typeof title !== 'string') {
+      throw new TypeError('status item IDs and titles must be strings')
+    }
+    if (typeof opts.enabled !== 'undefined' && typeof opts.enabled !== 'boolean') {
+      throw new TypeError('enabled must be a boolean')
+    }
+    this.calls.push(['addItem', id, title, opts])
     return this
   }
 
@@ -86,8 +106,11 @@ class FakeAppleStatusItem extends EventEmitter {
     return this
   }
 
-  updateItem(...args) {
-    this.calls.push(['updateItem', ...args])
+  updateItem(id, opts = {}) {
+    if (typeof id !== 'string' || typeof opts !== 'object') {
+      throw new TypeError('status item updates have an ID and options')
+    }
+    this.calls.push(['updateItem', id, opts])
     return this
   }
 
@@ -101,18 +124,32 @@ class FakeWindowsWindow extends EventEmitter {
     super()
     this.closeCalls = 0
     this.hideCalls = 0
-    this.showCalls = 0
+    this.activateCalls = 0
     this.resizeCalls = []
-    this.content = null
+    this._content = null
+  }
+
+  get content() {
+    return this._content
+  }
+
+  set content(element) {
+    if (element === null || typeof element !== 'object' || !element._handle) {
+      throw new TypeError('Window.content expects a WinUI element')
+    }
+    this._content = element
   }
 
   resize(width, height) {
+    if (!Number.isInteger(width) || !Number.isInteger(height)) {
+      throw new TypeError('Window.resize expects integer dimensions')
+    }
     this.resizeCalls.push([width, height])
     return this
   }
 
   activate() {
-    this.activateCalls = (this.activateCalls || 0) + 1
+    this.activateCalls++
     return this
   }
 
@@ -122,8 +159,7 @@ class FakeWindowsWindow extends EventEmitter {
   }
 
   show() {
-    this.showCalls++
-    return this
+    return this.activate()
   }
 
   close() {
@@ -150,27 +186,28 @@ class FakeWindowsWindow extends EventEmitter {
 class FakeWindowsWebView extends EventEmitter {
   constructor() {
     super()
-    this._handle = {}
+    this._handle = { kind: 'web-view' }
     this.destroyCalls = 0
     this.calls = []
   }
 
   navigate(url) {
+    assertString(url, 'navigate URL')
     this.calls.push(['navigate', url])
-    return Promise.resolve()
   }
 
   navigateToString(html) {
+    assertString(html, 'HTML')
     this.calls.push(['navigateToString', html])
-    return Promise.resolve()
   }
 
   postMessage(message) {
+    assertString(message, 'message')
     this.calls.push(['postMessage', message])
-    return Promise.resolve()
   }
 
   openExternal(url) {
+    assertString(url, 'external URL')
     this.calls.push(['openExternal', url])
   }
 
@@ -182,13 +219,23 @@ class FakeWindowsWebView extends EventEmitter {
 class FakeWindowsNotificationArea extends EventEmitter {
   constructor(opts) {
     super()
+    if (
+      typeof opts !== 'object' ||
+      Object.keys(opts).length !== 1 ||
+      typeof opts.tooltip !== 'string'
+    ) {
+      throw new TypeError('NotificationArea expects exactly { tooltip }')
+    }
     this.opts = opts
     this.calls = []
     this.destroyCalls = 0
   }
 
-  addItem(...args) {
-    this.calls.push(['addItem', ...args])
+  addItem(id, title, enabled = true) {
+    assertString(id, 'item ID')
+    assertString(title, 'item title')
+    if (typeof enabled !== 'boolean') throw new TypeError('enabled must be boolean')
+    this.calls.push(['addItem', id, title, enabled])
     return this
   }
 
@@ -197,14 +244,21 @@ class FakeWindowsNotificationArea extends EventEmitter {
     return this
   }
 
-  updateItem(...args) {
-    this.calls.push(['updateItem', ...args])
+  updateItem(id, title, enabled = true) {
+    assertString(id, 'item ID')
+    assertString(title, 'item title')
+    if (typeof enabled !== 'boolean') throw new TypeError('enabled must be boolean')
+    this.calls.push(['updateItem', id, title, enabled])
     return this
   }
 
   destroy() {
     this.destroyCalls++
   }
+}
+
+function assertString(value, name) {
+  if (typeof value !== 'string') throw new TypeError(`${name} must be a string`)
 }
 
 FakeAppleWindow.STYLE_MASK = {
@@ -291,7 +345,7 @@ test('Apple WebView forwards messages, external URLs, and destroys once', (t) =>
   t.is(view._native.destroyCalls, 1)
 })
 
-test('Windows WebView maps operations and suppresses late messages after teardown', (t) => {
+test('Windows WebView maps the Spec 2 API and suppresses late messages', (t) => {
   const view = new NativeWindowsWebView()
   let messages = 0
 
@@ -315,17 +369,12 @@ test('Windows WebView maps operations and suppresses late messages after teardow
 })
 
 test('Apple and Windows trays share the same menu contract', (t) => {
-  assertTrayContract(
-    t,
-    NativeAppleTray,
-    { systemImageName: 'network', accessibilityDescription: 'Application status' },
-    [
-      ['addItem', 'status', 'Starting', { enabled: false }],
-      ['addSeparator'],
-      ['addItem', 'quit', 'Quit', { enabled: true }],
-      ['updateItem', 'status', { title: 'Online' }]
-    ]
-  )
+  assertTrayContract(t, NativeAppleTray, { accessibilityDescription: 'Application status' }, [
+    ['addItem', 'status', 'Starting', { enabled: false }],
+    ['addSeparator'],
+    ['addItem', 'quit', 'Quit', { enabled: true }],
+    ['updateItem', 'status', { title: 'Online' }]
+  ])
   assertTrayContract(t, NativeWindowsTray, { tooltip: 'Application status' }, [
     ['addItem', 'status', 'Starting', false],
     ['addSeparator'],
@@ -351,19 +400,25 @@ test('Apple window publishes terminal close once', (t) => {
 
 test('Windows window close-to-hide and final close are distinct', (t) => {
   const window = new NativeWindowsWindow(420, 240, { hidesOnClose: true })
-  const view = { _handle: {} }
+  const view = new NativeWindowsWebView()
   let willClose = 0
 
   window.on('willClose', () => willClose++)
+  let didResize = 0
+  window.on('didResize', () => didResize++)
   window.content(view)
+  window._native.emit('resize', { width: 640, height: 480 })
+  t.is(didResize, 1)
   t.alike(window._native.resizeCalls, [[420, 240]])
-  t.is(window._native.content, view._handle)
-  t.is(window._native.requestClose(), true)
+  t.is(window._native.content, view._native)
+  window.hide()
   t.is(window._native.hideCalls, 1)
+  t.is(window._native.requestClose(), true)
+  t.is(window._native.hideCalls, 2)
   t.is(willClose, 0)
 
   window.show().show()
-  t.is(window._native.showCalls, 2)
+  t.is(window._native.activateCalls, 3)
   window.close().close()
   t.is(window._native.closeCalls, 1)
   window._native.finishClose()
@@ -393,7 +448,7 @@ test('shared Windows lifecycle restores the same host and tears down once', (t) 
   webView._native.emit('message', 'after-restore')
 
   t.is(restored, 1)
-  t.is(window._native.showCalls, 1)
+  t.is(window._native.activateCalls, 2)
   t.is(messages, 1)
   t.is(window._native.requestClose(), true)
   webView.destroy()
