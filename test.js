@@ -127,6 +127,7 @@ class FakeWindowsWindow extends EventEmitter {
     this.activateCalls = 0
     this.resizeCalls = []
     this._content = null
+    this.title = ''
   }
 
   get content() {
@@ -384,7 +385,7 @@ test('Apple and Windows trays share the same menu contract', (t) => {
 })
 
 test('Apple window publishes terminal close once', (t) => {
-  const window = new NativeAppleWindow(420, 240, { hidesOnClose: true })
+  const window = new NativeAppleWindow(420, 240, { hidesOnClose: true, title: 'Test Window' })
   let willClose = 0
 
   window.on('willClose', () => willClose++)
@@ -394,12 +395,13 @@ test('Apple window publishes terminal close once', (t) => {
   window._native.emit('willClose')
   window._native.emit('willClose')
 
+  t.is(window._native.title, 'Test Window')
   t.is(window._native.closeCalls, 1)
   t.is(willClose, 1)
 })
 
 test('Windows window close-to-hide and final close are distinct', (t) => {
-  const window = new NativeWindowsWindow(420, 240, { hidesOnClose: true })
+  const window = new NativeWindowsWindow(420, 240, { hidesOnClose: true, title: 'Test Window' })
   const view = new NativeWindowsWebView()
   let willClose = 0
 
@@ -410,6 +412,7 @@ test('Windows window close-to-hide and final close are distinct', (t) => {
   window._native.emit('resize', { width: 640, height: 480 })
   t.is(didResize, 1)
   t.alike(window._native.resizeCalls, [[420, 240]])
+  t.is(window._native.title, 'Test Window')
   t.is(window._native.content, view._native)
   window.hide()
   t.is(window._native.hideCalls, 1)
