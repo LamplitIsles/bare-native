@@ -15,6 +15,11 @@
       "android": "./lib/window/android.js",
       "win32": "./lib/window/win32.js"
     },
+    "#tray": {
+      "darwin": "./lib/tray/darwin.js",
+      "win32": "./lib/tray/win32.js",
+      "default": "./lib/tray/unsupported.js"
+    },
     "#web-view": {
       "darwin": "./lib/web-view/apple.js",
       "ios": "./lib/web-view/apple.js",
@@ -31,7 +36,7 @@
   "scripts": {
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
-    "test": "brittle-bare --coverage test.js"
+    "test": "brittle-node test.js"
   },
   "repository": {
     "type": "git",
